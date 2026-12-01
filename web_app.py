@@ -47,6 +47,8 @@ def load_merged():
 
     # Keep one row per key (the SQL copy when it exists, otherwise the NoSQL copy)
     merged = pd.concat([sql_df, nosql_df[~nosql_df[KEY].isin(sql_keys)]], ignore_index=True)
+    # SQL returns numbers and NoSQL returns text: show every data column as text in the merged view
+    merged[DATA_COLUMNS] = merged[DATA_COLUMNS].astype("string")
     merged["stored_in"] = merged[KEY].map(
         lambda k: " + ".join(name for name, keys in [("SQL", sql_keys), ("NoSQL", nosql_keys)] if k in keys))
     return merged.sort_values(KEY).reset_index(drop=True)

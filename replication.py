@@ -178,21 +178,25 @@ def pending_count():
 
 def check_consistency():
     # Compare every shared record in the two databases and report whether the copies match
-    sql_df = READ_ALL["sql"]().set_index(KEY)
-    nosql_df = READ_ALL["nosql"]().set_index(KEY)
-    shared = sorted(set(sql_df.index[sql_df["location"] == "both"])
-                    | set(nosql_df.index[nosql_df["location"] == "both"]))
+    # Records are turned into dictionaries first: reading them is much faster than DataFrame lookups
+    sql_records = READ_ALL["sql"]().set_index(KEY).to_dict("index")
+    nosql_records = READ_ALL["nosql"]().set_index(KEY).to_dict("index")
+    shared = sorted({key for key, record in sql_records.items()
+                     if record["location"] == "both"}
+                    | {key for key, record in nosql_records.items()
+                       if record["location"] == "both"})
+    fields = [column for column in DATA_COLUMNS if column != KEY]
 
     rows = []
     for key in shared:
-        in_sql, in_nosql = key in sql_df.index, key in nosql_df.index
-        equal = (in_sql and in_nosql and
-                 all(same_value(sql_df.at[key, c], nosql_df.at[key, c])
-                     for c in DATA_COLUMNS if c != KEY))
+        sql_record, nosql_record = sql_records.get(key), nosql_records.get(key)
+        equal = (sql_record is not None and nosql_record is not None
+                 and all(same_value(sql_record[column], nosql_record[column])
+                         for column in fields))
         rows.append({
             KEY: key,
-            "sql_version": int(sql_df.at[key, "version"]) if in_sql else None,
-            "nosql_version": int(nosql_df.at[key, "version"]) if in_nosql else None,
+            "sql_version": int(sql_record["version"]) if sql_record is not None else None,
+            "nosql_version": int(nosql_record["version"]) if nosql_record is not None else None,
             "status": "in sync" if equal else "different",
         })
     return pd.DataFrame(rows)
