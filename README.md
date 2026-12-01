@@ -1,7 +1,7 @@
 # SQL + NoSQL with replication (Streamlit version)
 
 ## File structure
-Put both source CSV files in `data/`: `Sales_transactions_2022_2025.csv` contains the transactions, and `sales_data_dictionary.csv` documents each column and defines its SQL type.
+The `data/` folder contains three CSV files: `Sales_transactions_2022_2025.csv` is the original dataset, `Sales_transactions_2022_2025_clean.csv` is the cleaned copy that the program loads, and `sales_data_dictionary.csv` documents each column and defines its SQL type.
 
 | File | What it does |
 |---|---|
@@ -43,12 +43,19 @@ Design choices based on the data:
 
 **NoSQL: nested documents (TinyDB).** Each transaction is one JSON document with `customer`, `order`, `product` and `store` sub-documents. Every document keeps its own values, so attributes that change between transactions are not a problem here.
 
-**Data cleaning** (applied before the split, so both databases receive the same values): extra spaces removed; one spelling per value for `Product_Category`, `City`, `Region` and `Customer_Gender` (e.g. `electronics` → `Electronics`, `NRW` → `North Rhine-Westphalia`); whole numbers such as `28.0` stored as `28`; missing customer, product and store attributes filled from other rows with the same key.
+**Data cleaning** was done once, directly on the file, before loading: the original dataset is kept unchanged and the program reads the cleaned copy. Changes:
+- 45 exact duplicate rows removed (18,045 → 18,000 transactions).
+- Extra spaces removed (e.g. `" New York "`).
+- One spelling per value: `Product_Category` (130 cells, e.g. `electronics` → `Electronics`), `City` (34, e.g. `LOS ANGELES` → `Los Angeles`), `Region` (26, e.g. `NRW` → `North Rhine-Westphalia`, `North East` → `Northeast`), `Customer_Gender` (e.g. `male` → `Male`, `Non Binary` → `Non-binary`).
+- Missing customer and product attributes filled from other rows with the same key: 144 `Product_Name`, 102 `Customer_Name`, and missing `Customer_Gender` values (6 customers have no name in any row and stay empty).
+- Whole numbers written as integers: `Customer_Age`, `Delivery_Days` and `Inventory_Level` (`28.0` → `28`).
+
+When the databases are created, `load_and_split()` only checks the file (unique `Transaction_ID`, one value per customer, product and store attribute) and stops with an error if the file is not clean.
 
 **Editing rules:** the key, the replication fields, the foreign keys and the customer, product and store attributes are read-only in the table, because in SQL they are shared by many transactions. `Order_Year` is recalculated from `Order_Date`, and a new record that uses an existing customer, product or store takes its stored attributes.
 
 ## Data split
-The transaction dataset has 18,045 rows. `load_and_split()` removes its 45 exact duplicate rows before applying the split, leaving 18,000 unique transactions. The rule is: 1st row → SQL only, 2nd → NoSQL only, 3rd → both, and so on. This gives 6,000 SQL-only, 6,000 NoSQL-only, and 6,000 shared records. Each database contains 12,000 records. `Transaction_ID` is the unique key. The data dictionary documents the 36 transaction columns and provides the SQL types.
+The original dataset has 18,045 rows; the cleaned file has 18,000 unique transactions (45 exact duplicates removed). The rule is: 1st row → SQL only, 2nd → NoSQL only, 3rd → both, and so on. This gives 6,000 SQL-only, 6,000 NoSQL-only, and 6,000 shared records. Each database contains 12,000 records. `Transaction_ID` is the unique key. The data dictionary documents the 36 transaction columns and provides the SQL types.
 
 Results are shown 50 per page, with page navigation and the total number of matches. The page resets to 1 when the selected database or search changes. Save edits on the current page before navigating to another page.
 

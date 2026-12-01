@@ -39,13 +39,11 @@ def create_sql_db():
     conn.execute("PRAGMA foreign_keys = ON")
     cursor = conn.cursor()
 
-    # `records` was a table in the earlier schema and is a view in the current one
-    old = cursor.execute(
-        "SELECT type FROM sqlite_master WHERE name = ? AND type IN ('table', 'view')",
-        (SQL_TABLE,),
-    ).fetchone()
+    # Recreate all tables from scratch ('records' is a view now, but a table in databases
+    # created by the earlier single-table version of the project)
+    old = cursor.execute("SELECT type FROM sqlite_master WHERE name = ?", (SQL_TABLE,)).fetchone()
     if old:
-        cursor.execute(f"DROP {old[0].upper()} {q(SQL_TABLE)}")
+        cursor.execute(f"DROP {old[0].upper()} {SQL_TABLE}")
     for table in ["fct_transactions", "dim_dates"] + list(SQL_DIMENSIONS):
         cursor.execute(f"DROP TABLE IF EXISTS {table}")
 

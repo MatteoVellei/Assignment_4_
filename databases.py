@@ -5,7 +5,7 @@ import pandas as pd
 from tinydb import Query, TinyDB
 
 # Shared configuration used by the init scripts, the replication module and the web app
-CSV_FILE = "data/Sales_transactions_2022_2025.csv"
+CSV_FILE = "data/Sales_transactions_2022_2025_clean.csv"   # cleaned copy of the original dataset (see README)
 DICTIONARY_FILE = "data/sales_data_dictionary.csv"
 SQL_FILE = "sales_sql.db"            # SQL database (SQLite)
 NOSQL_FILE = "sales_nosql.json"      # NoSQL database (TinyDB document store)
@@ -83,52 +83,14 @@ def same_value(a, b):
         return left == right
 
 
-# --- DATA CLEANING (shared by both init scripts, so both databases get the same values) ---
-
-# Spellings of the same value found in the dataset ("rare anomalies included")
-VALUE_ALIASES = {
-    "Region": {"NRW": "North Rhine-Westphalia", "North East": "Northeast"},
-    "Customer_Gender": {"Non Binary": "Non-binary"},
-}
-# Columns where the same value appears with different capitalisation (e.g. 'electronics', 'FURNITURE')
-CASE_COLUMNS = ["Product_Category", "City", "Region", "Customer_Gender"]
-
-
-def integer_columns():
-    # Columns documented as Integer in the data dictionary
-    dictionary = pd.read_csv(DICTIONARY_FILE, dtype=str, encoding="utf-8-sig")
-    return dictionary.loc[dictionary["Data_Type"].str.lower() == "integer", "Column_Name"].tolist()
-
-
-def clean_data(df):
-    # Remove extra spaces from every value
-    df = df.apply(lambda col: col.str.strip())
-
-    # Replace known alternative spellings, then use the most common capitalisation of each value
-    for column, aliases in VALUE_ALIASES.items():
-        df[column] = df[column].replace(aliases)
-    for column in CASE_COLUMNS:
-        lower = df[column].str.lower()
-        canonical = df[column].groupby(lower).agg(lambda s: s.value_counts().index[0])
-        df[column] = lower.map(canonical)
-
-    # Whole numbers stored as '28.0' become '28'
-    for column in integer_columns():
-        numbers = pd.to_numeric(df[column], errors="coerce")
-        whole = numbers.notna() & (numbers == numbers.round())
-        df.loc[whole, column] = numbers[whole].astype("int64").astype(str)
-
-    # A customer, product or store with a missing attribute in some rows (e.g. no Customer_Name)
-    # gets the value recorded for the same key in the other rows
-    for key, attributes in SQL_DIMENSIONS.values():
-        for attribute in attributes:
-            known = df.dropna(subset=[attribute]).groupby(key)[attribute].first()
-            df[attribute] = df[attribute].fillna(df[key].map(known))
-    return df
-
+# --- DATA CHECK ---
 
 def check_dimensions(df):
-    # Every dimension key must have exactly one value per attribute, otherwise the star schema would lose data
+    # The cleaned CSV must have exactly one value per attribute for every customer, product and store,
+    # otherwise the star schema would lose data (this only checks the file, it does not change it)
+    duplicates = df[KEY].duplicated().sum()
+    if duplicates:
+        raise ValueError(f"{CSV_FILE} contains {duplicates} duplicate {KEY} values")
     for table, (key, attributes) in SQL_DIMENSIONS.items():
         conflicts = df.groupby(key)[attributes].nunique().gt(1).sum()
         if conflicts.any():
@@ -138,12 +100,10 @@ def check_dimensions(df):
 # --- DATA SPLIT (shared by both init scripts) ---
 
 def load_and_split():
-    # Read the CSV file, remove the exact duplicate rows and clean the values, then assign
-    # every row to a location, in turn:
+    # Read the cleaned CSV file, check it, then assign every row to a location, in turn:
     # 1st row -> SQL only, 2nd row -> NoSQL only, 3rd row -> both, 4th row -> SQL only, ...
     # Keeping this rule in one place guarantees that both databases agree on the thirds
     df = pd.read_csv(CSV_FILE, dtype=str, encoding="utf-8-sig")
-    df = clean_data(df.drop_duplicates())
     check_dimensions(df)
     df = df.fillna("").reset_index(drop=True)
     df["location"] = [["sql", "nosql", "both"][i % 3] for i in range(len(df))]
