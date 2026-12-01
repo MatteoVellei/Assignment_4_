@@ -1,5 +1,3 @@
-# SQL + NoSQL with replication (Streamlit version)
-
 ## File structure
 The `data/` folder contains three CSV files: `Sales_transactions_2022_2025.csv` is the original dataset, `Sales_transactions_2022_2025_clean.csv` is the cleaned copy that the program loads, and `sales_data_dictionary.csv` documents each column and defines its SQL type.
 
