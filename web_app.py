@@ -4,8 +4,8 @@ import os
 import pandas as pd
 import streamlit as st
 
-from databases import (DATA_COLUMNS, GET, KEY, META_COLUMNS, NOSQL_FILE, READ_ALL,
-                       SQL_FILE, now, same_value)
+from databases import (DATA_COLUMNS, DICTIONARY_FILE, GET, KEY, META_COLUMNS,
+                       NOSQL_FILE, READ_ALL, SQL_FILE, now, same_value)
 from replication import (REPLICATION_FILE, check_consistency, delete_record, is_paused,
                          pending_count, read_log, replicate, save_record, set_paused)
 
@@ -158,14 +158,25 @@ st.subheader("2. Add New Record")
 with st.form(key="add_record_form"):
     inputs = {}
 
+    # Prefill the form with dictionary example values and a first available demo key
+    examples = pd.read_csv(DICTIONARY_FILE, dtype=str, encoding="utf-8-sig")
+    example_values = dict(zip(examples["Column_Name"], examples["Example_Value"]))
+    demo_number = 1
+    demo_key = f"DEMO{demo_number:06d}"
+    while GET["sql"](demo_key) or GET["nosql"](demo_key):
+        demo_number += 1
+        demo_key = f"DEMO{demo_number:06d}"
+    example_values[KEY] = demo_key
+
     # Add one text input for each source column in two columns
     input_columns = st.columns(2)
     for index, column in enumerate(DATA_COLUMNS):
         with input_columns[index % 2]:
-            inputs[column] = st.text_input(column)
+            inputs[column] = st.text_input(column, value=example_values.get(column, ""))
     location = st.selectbox("Store in", ["sql", "nosql", "both"],
                             format_func=lambda v: {"sql": "SQL only", "nosql": "NoSQL only",
-                                                   "both": "Both (replicated)"}[v])
+                                                   "both": "Both (replicated)"}[v],
+                            index=2)
 
     submit_button = st.form_submit_button(label="Insert Record")
 

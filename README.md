@@ -9,7 +9,7 @@ Put both source CSV files in `data/`: `Sales_transactions_2022_2025.csv` contain
 | `init_sql_db.py` | Creates the SQL database (SQLite, `sales_sql.db`) with the *sql* and *both* rows |
 | `init_nosql_db.py` | Creates the NoSQL database (TinyDB, `sales_nosql.json`) with the *nosql* and *both* rows |
 | `replication.py` | Replication protocol: change log, propagation of changes to the other databas, pause switch, consistency check. It creates the replication log and makes sure it starts empty |
-| `web_app.py` | Streamlit front end: search, paginated results, edit, insert, delete, replication monitor |
+| `web_app.py` | Streamlit front end: search, paginated results, edit, insert, delete, replication monitor. The Add New Record form is prefilled with a valid example record and an available demo key |
 
 ## How to run it
 ```
