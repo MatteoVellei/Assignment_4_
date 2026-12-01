@@ -1,3 +1,4 @@
+import math
 import os
 
 import pandas as pd
@@ -12,6 +13,9 @@ from replication import (REPLICATION_FILE, check_consistency, delete_record, is_
 st.set_page_config(page_title="Sales Data Manager", layout="wide")
 
 st.title("Data-Intensive Systems - SQL + NoSQL with Replication")
+
+# Number of records shown on each page of the results table
+PAGE_SIZE = 50
 
 # Stop the app with a clear message if the databases have not been created yet
 if not all(os.path.exists(f) for f in [SQL_FILE, NOSQL_FILE, REPLICATION_FILE]):
@@ -78,10 +82,18 @@ try:
     df = load_merged() if selected_db == "all" else READ_ALL[selected_db]()
     matching_df = filter_rows(df, search_text, search_column)
     total_matches = len(matching_df)
-    df = matching_df.head(200).copy()
+    # Split the results into pages and show only the selected page
+    total_pages = max(1, math.ceil(total_matches / PAGE_SIZE))
+    page = st.number_input(
+        f"Page (1-{total_pages})", min_value=1, max_value=total_pages, value=1, step=1,
+        key=f"page_{selected_db}_{search_column}_{search_text}"
+    )
+    start = (page - 1) * PAGE_SIZE
+    df = matching_df.iloc[start:start + PAGE_SIZE].copy()
     st.caption(
-        f"{total_matches:,} records found, showing the first {len(df):,}"
-        if total_matches > 200 else f"{total_matches:,} records found")
+        f"{total_matches:,} records found - page {page} of {total_pages}"
+        f" (records {start + 1:,}-{start + len(df):,})"
+        if total_matches else "0 records found")
 
     if df.empty:
         st.info("No records found")
@@ -96,7 +108,7 @@ try:
             disabled=[KEY] + META_COLUMNS,  # Keep the key and the replication fields read-only
             width="stretch",
             hide_index=True,
-            key=f"editor_{selected_db}_{search_column}_{search_text}"
+            key=f"editor_{selected_db}_{search_column}_{search_text}_{page}"
         )
 
         # Button to commit modified table cells back to the selected database

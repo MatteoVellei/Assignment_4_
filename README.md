@@ -9,7 +9,7 @@ Put both source CSV files in `data/`: `Sales_transactions_2022_2025.csv` contain
 | `init_sql_db.py` | Creates the SQL database (SQLite, `sales_sql.db`) with the *sql* and *both* rows |
 | `init_nosql_db.py` | Creates the NoSQL database (TinyDB, `sales_nosql.json`) with the *nosql* and *both* rows |
 | `replication.py` | Replication protocol: change log, propagation of changes to the other databas, pause switch, consistency check. It creates the replication log and makes sure it starts empty |
-| `web_app.py` | Streamlit front end: search, edit, insert, delete, replication monitor |
+| `web_app.py` | Streamlit front end: search, paginated results, edit, insert, delete, replication monitor |
 
 ## How to run it
 ```
@@ -23,6 +23,8 @@ Run the commands from the project folder. To go back to the original data, run a
 
 ## Data split
 The transaction dataset has 18,045 rows. `load_and_split()` removes its 45 exact duplicate rows before applying the split, leaving 18,000 unique transactions. The rule is: 1st row → SQL only, 2nd → NoSQL only, 3rd → both, and so on. This gives 6,000 SQL-only, 6,000 NoSQL-only, and 6,000 shared records. Each database contains 12,000 records. `Transaction_ID` is the unique key. The data dictionary documents the 36 transaction columns and provides the SQL types.
+
+Results are shown 50 per page, with page navigation and the total number of matches. The page resets to 1 when the selected database or search changes. Save edits on the current page before navigating to another page.
 
 ## Replication
 - **Where:** in `replication.py`. The log (`replication_log.db`) is a separate file because it belongs to neither database: it acts as the network channel between them.
