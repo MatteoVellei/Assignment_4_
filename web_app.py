@@ -4,8 +4,8 @@ import os
 import pandas as pd
 import streamlit as st
 
-from databases import (DATA_COLUMNS, DICTIONARY_FILE, GET, KEY, META_COLUMNS,
-                       NOSQL_FILE, READ_ALL, SQL_FILE, now, same_value)
+from databases import (DATA_COLUMNS, DICTIONARY_FILE, GET, KEY, NOSQL_FILE, READ_ALL,
+                       READ_ONLY_COLUMNS, SQL_FILE, now, prepare_record, same_value)
 from replication import (REPLICATION_FILE, check_consistency, delete_record, is_paused,
                          pending_count, read_log, replicate, save_record, set_paused)
 
@@ -110,7 +110,7 @@ try:
         # Data editor component allowing direct cell modification
         edited_df = st.data_editor(
             df,
-            disabled=[KEY] + META_COLUMNS,  # Keep the key and the replication fields read-only
+            disabled=READ_ONLY_COLUMNS,  # Key, replication fields, foreign keys and customer/product/store attributes
             width="stretch",
             hide_index=True,
             key=f"editor_{selected_db}_{search_column}_{search_text}_{page}"
@@ -132,6 +132,8 @@ try:
                     record["version"] = int(original["version"]) + 1
                     record["updated"] = now()
 
+                    # Derive Order_Year from Order_Date and keep the dimension attributes consistent
+                    record = prepare_record(record)
                     result = save_record(selected_db, record)
                     messages.append(f"{record[KEY]}: {result}")
 
@@ -149,8 +151,10 @@ except Exception as e:
     )
 
 # Show the result of the last save, add or delete after the page reloads
+# The message has a fixed slot (st.empty), so the elements below never change position
+message_slot = st.empty()
 if "message" in st.session_state:
-    st.success(st.session_state.pop("message"))
+    message_slot.success(st.session_state.pop("message"))
 
 # --- SECTION 2: ADD NEW RECORD ---
 st.subheader("2. Add New Record")
@@ -190,6 +194,8 @@ if submit_button:
     else:
         try:
             record = {**inputs, KEY: key, "location": location, "version": 1, "updated": now()}
+            # Existing customers, products and stores keep their stored attributes; Order_Year follows Order_Date
+            record = prepare_record(record)
 
             # A shared record is written to SQL first and reaches NoSQL through the replication log
             first_db = "sql" if location == "both" else location
@@ -224,8 +230,10 @@ else:
 # --- SECTION 4: REPLICATION MONITOR ---
 st.subheader("4. Replication")
 
+# Fixed slot for the pause warning, for the same reason
+pause_slot = st.empty()
 if is_paused():
-    st.warning("Replication is paused: changes to shared records wait in the log until it is resumed.")
+    pause_slot.warning("Replication is paused: changes to shared records wait in the log until it is resumed.")
 
 # Consistency check of the records stored in both databases
 consistency = check_consistency()

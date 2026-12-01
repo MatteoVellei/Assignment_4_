@@ -1,9 +1,10 @@
 from tinydb import TinyDB
 
-from databases import NOSQL_FILE, load_and_split
+from databases import NOSQL_FILE, load_and_split, to_document
 
 # Create the NoSQL database (TinyDB) and fill it with its part of the CSV file:
-# the rows marked 'nosql' (only in NoSQL) and 'both' (also copied to SQL)
+# the rows marked 'nosql' (only in NoSQL) and 'both' (also copied to SQL).
+# Every transaction becomes one document with customer, order, product and store sub-documents.
 
 
 def create_nosql_db():
@@ -13,11 +14,12 @@ def create_nosql_db():
     with TinyDB(NOSQL_FILE, indent=1) as db:
         table = db.table("records")
 
-        # Empty the collection, then store every row as a JSON document (no fixed schema)
+        # Empty the collection, then store every row as a nested JSON document (no fixed schema)
         table.truncate()
-        documents = nosql_rows.to_dict(orient="records")
-        for doc in documents:
-            doc["version"] = int(doc["version"])
+        documents = []
+        for record in nosql_rows.to_dict(orient="records"):
+            record["version"] = int(record["version"])
+            documents.append(to_document(record))
         table.insert_multiple(documents)
 
     print(f"NoSQL database '{NOSQL_FILE}' created with {len(nosql_rows)} documents "
