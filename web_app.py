@@ -34,12 +34,17 @@ st.sidebar.header("Database Selector")
 selected_view_name = st.sidebar.selectbox("Choose a database:", list(VIEWS.keys()))
 selected_db = VIEWS[selected_view_name]
 
+def on_pause_change():
+    # Save the new switch position; resuming also sends every change that was queued
+    set_paused(st.session_state["pause_replication"])
+
+
 # Sidebar switch that simulates a network failure between the two databases
 st.sidebar.header("Replication")
-paused = st.sidebar.toggle("Pause replication (simulate network failure)", value=is_paused())
-if paused != is_paused():
-    set_paused(paused)  # resuming also sends every change that was queued
-    st.rerun()
+if "pause_replication" not in st.session_state:
+    st.session_state["pause_replication"] = is_paused()
+st.sidebar.toggle("Pause replication (simulate network failure)",
+                  key="pause_replication", on_change=on_pause_change)
 st.sidebar.metric("Changes waiting to be replicated", pending_count())
 
 
