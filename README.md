@@ -1,9 +1,11 @@
 # SQL + NoSQL with replication (Streamlit version)
 
 ## File structure
+Put both source CSV files in `data/`: `Sales_transactions_2022_2025.csv` contains the transactions, and `sales_data_dictionary.csv` documents each column and defines its SQL type.
+
 | File | What it does |
 |---|---|
-| `databases.py` | Shared configuration (file names, columns), the split of the CSV into three parts, and functions to read/write both databases |
+| `databases.py` | Shared configuration (file names, columns), the split of the transaction CSV into three parts, and functions to read/write both databases |
 | `init_sql_db.py` | Creates the SQL database (SQLite, `sales_sql.db`) with the *sql* and *both* rows |
 | `init_nosql_db.py` | Creates the NoSQL database (TinyDB, `sales_nosql.json`) with the *nosql* and *both* rows |
 | `replication.py` | Replication protocol: change log, delivery to the other database, pause switch, consistency check |
@@ -20,7 +22,7 @@ streamlit run web_app.py
 Run the commands from the project folder. To go back to the original data, run all three initialisation commands again (init_sql_db.py, init_nosql_db.py and replication.py): the last one also empties the replication log.
 
 ## Data split
-The rule lives in one place, `load_and_split()` in `databases.py`: 1st row → SQL only, 2nd → NoSQL only, 3rd → both, and so on. With 36 rows this gives 12 / 12 / 12. Each init script takes only the rows that belong to its database.
+The transaction dataset has 18,045 rows. `load_and_split()` removes its 45 exact duplicate rows before applying the split, leaving 18,000 unique transactions. The rule is: 1st row → SQL only, 2nd → NoSQL only, 3rd → both, and so on. This gives 6,000 SQL-only, 6,000 NoSQL-only, and 6,000 shared records. Each database contains 12,000 records. `Transaction_ID` is the unique key. The data dictionary documents the 36 transaction columns and provides the SQL types.
 
 ## Replication
 - **Where:** in `replication.py`. The log (`replication_log.db`) is a separate file because it belongs to neither database: it acts as the network channel between them.
@@ -29,7 +31,7 @@ The rule lives in one place, `load_and_split()` in `databases.py`: 1st row → S
 
 ### Try it
 1. Turn on *Pause replication*.
-2. Choose *SQL DB*, change `Example_Value` of a record whose location is *both*, and click *Save Table Changes*.
-3. Choose *NoSQL DB*, change the same field of the same record, and save.
-4. Section 4 shows 2 pending changes and 11 of 12 shared records identical.
-5. Turn off the pause: one change shows as *applied*, the other as *skipped*, and the shared records are back to 12 of 12 identical (the most recent change wins).
+2. Choose a transaction whose location is *both* and change its `Order_Status` in *SQL DB*, then click *Save Table Changes*.
+3. Choose *NoSQL DB*, change the same transaction's `Order_Status` again, and save.
+4. Section 4 shows 2 pending changes and 5,999 of 6,000 shared records in sync.
+5. Turn off the pause: one change shows as *applied*, the other as *skipped*, and all 6,000 shared records are back in sync (the most recent change wins).

@@ -3,7 +3,7 @@ import sqlite3
 
 import pandas as pd
 
-from databases import DATA_COLUMNS, DELETE, GET, KEY, PUT, READ_ALL, now
+from databases import DATA_COLUMNS, DELETE, GET, KEY, PUT, READ_ALL, now, same_value
 
 # Replication protocol between the SQL and the NoSQL database.
 #
@@ -187,7 +187,8 @@ def check_consistency():
     for key in shared:
         in_sql, in_nosql = key in sql_df.index, key in nosql_df.index
         equal = (in_sql and in_nosql and
-                 all(sql_df.at[key, c] == nosql_df.at[key, c] for c in DATA_COLUMNS[1:]))
+                 all(same_value(sql_df.at[key, c], nosql_df.at[key, c])
+                     for c in DATA_COLUMNS if c != KEY))
         rows.append({
             KEY: key,
             "sql_version": int(sql_df.at[key, "version"]) if in_sql else None,
@@ -200,4 +201,4 @@ if __name__ == "__main__":
     # Run 'python replication.py' to create the replication log and make sure it starts empty
     create_log()
     reset_log()
-    print("Replication log created")
+    print("Replication log created and empty")

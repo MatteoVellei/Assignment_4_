@@ -3,7 +3,8 @@ import os
 import pandas as pd
 import streamlit as st
 
-from databases import DATA_COLUMNS, GET, KEY, META_COLUMNS, NOSQL_FILE, READ_ALL, SQL_FILE, now
+from databases import (DATA_COLUMNS, GET, KEY, META_COLUMNS, NOSQL_FILE, READ_ALL,
+                       SQL_FILE, now, same_value)
 from replication import (REPLICATION_FILE, check_consistency, delete_record, is_paused,
                          pending_count, read_log, replicate, save_record, set_paused)
 
@@ -51,11 +52,13 @@ def load_merged():
     return merged.sort_values(KEY).reset_index(drop=True)
 
 
-def filter_rows(df, text):
-    # Keep only the rows where any data column contains the search text (case-insensitive)
+def filter_rows(df, text, column):
+    # Keep rows where the selected field contains the search text
     if not text:
         return df
-    mask = df[DATA_COLUMNS].apply(lambda col: col.astype(str).str.contains(text, case=False, regex=False))
+    columns = DATA_COLUMNS if column == "Any column" else [column]
+    mask = df[columns].apply(
+        lambda col: col.astype(str).str.contains(text, case=False, regex=False))
     return df[mask.any(axis=1)].reset_index(drop=True)
 
 
@@ -64,14 +67,19 @@ st.header(selected_view_name)
 # --- SECTION 1: SEARCH, READ RECORDS & INLINE CELL EDITING ---
 st.subheader("1. Search (View and Edit)")
 
-search_text = st.text_input("Search in every field (leave empty to show everything)")
+search_column = st.selectbox("Search column:", ["Any column"] + DATA_COLUMNS)
+search_text = st.text_input("Search (leave empty to show everything)")
 
 df = pd.DataFrame()
 try:
     # Load the records of the selected view and apply the search filter
     df = load_merged() if selected_db == "all" else READ_ALL[selected_db]()
-    df = filter_rows(df, search_text)
-    st.caption(f"{len(df)} records found")
+    matching_df = filter_rows(df, search_text, search_column)
+    total_matches = len(matching_df)
+    df = matching_df.head(200).copy()
+    st.caption(
+        f"{total_matches:,} records found, showing the first {len(df):,}"
+        if total_matches > 200 else f"{total_matches:,} records found")
 
     if df.empty:
         st.info("No records found")
@@ -86,7 +94,7 @@ try:
             disabled=[KEY] + META_COLUMNS,  # Keep the key and the replication fields read-only
             width="stretch",
             hide_index=True,
-            key=f"editor_{selected_db}_{search_text}"
+            key=f"editor_{selected_db}_{search_column}_{search_text}"
         )
 
         # Button to commit modified table cells back to the selected database
@@ -97,7 +105,7 @@ try:
                 # Compare every edited row with the original and save only the changed ones
                 for index, row in edited_df.iterrows():
                     original = df.loc[index]
-                    if all(str(row[c]) == str(original[c]) for c in DATA_COLUMNS):
+                    if all(same_value(row[c], original[c]) for c in DATA_COLUMNS):
                         continue
 
                     record = {c: ("" if pd.isna(row[c]) else str(row[c])) for c in DATA_COLUMNS}
@@ -131,12 +139,11 @@ st.subheader("2. Add New Record")
 with st.form(key="add_record_form"):
     inputs = {}
 
-    # Input controls for every CSV column plus the database where the record is stored
-    inputs[KEY] = st.text_input("Column Name (unique key, e.g. Delivery_Address)")
-    inputs["Description"] = st.text_input("Description")
-    inputs["Data_Type"] = st.selectbox("Data Type", ["Text", "Integer", "Decimal", "Date", "Time"])
-    inputs["Example_Value"] = st.text_input("Example Value")
-    inputs["Business_Meaning"] = st.text_input("Business Meaning")
+    # Add one text input for each source column in two columns
+    input_columns = st.columns(2)
+    for index, column in enumerate(DATA_COLUMNS):
+        with input_columns[index % 2]:
+            inputs[column] = st.text_input(column)
     location = st.selectbox("Store in", ["sql", "nosql", "both"],
                             format_func=lambda v: {"sql": "SQL only", "nosql": "NoSQL only",
                                                    "both": "Both (replicated)"}[v])
@@ -147,7 +154,7 @@ if submit_button:
     # Input validation for the key, which must be filled in and unique across both databases
     key = inputs[KEY].strip()
     if not key:
-        st.warning("Field 'Column Name' cannot be empty")
+        st.warning(f"Field '{KEY}' cannot be empty")
     elif GET["sql"](key) or GET["nosql"](key):
         st.warning(f"A record with key '{key}' already exists")
     else:
@@ -168,19 +175,21 @@ st.subheader("3. Delete Record")
 
 if selected_db == "all":
     st.info("Choose the SQL or the NoSQL database in the sidebar to delete a record")
-elif not df.empty:
-    selected_key = st.selectbox("Select record to delete:", df[KEY].tolist())
-
-    if st.button("Delete Record", type="primary"):
-        try:
-            # Delete from the selected database; a shared record is also removed from the other one
-            result = delete_record(selected_db, selected_key)
-            st.session_state["message"] = f"Record '{selected_key}' deleted: {result}"
-            st.rerun()
-        except Exception as e:
-            st.error(f"Failed to delete record: {e}")
 else:
-    st.info("No records available to delete")
+    selected_key = st.text_input(f"{KEY} to delete:")
+    if st.button("Delete Record", type="primary"):
+        if not selected_key.strip():
+            st.warning(f"Enter a {KEY} to delete")
+        elif GET[selected_db](selected_key.strip()) is None:
+            st.error(f"Record '{selected_key.strip()}' was not found in the selected database")
+        else:
+            try:
+                # Delete from the selected database; a shared record is also removed from the other one
+                result = delete_record(selected_db, selected_key.strip())
+                st.session_state["message"] = f"Record '{selected_key.strip()}' deleted: {result}"
+                st.rerun()
+            except Exception as e:
+                st.error(f"Failed to delete record: {e}")
 
 # --- SECTION 4: REPLICATION MONITOR ---
 st.subheader("4. Replication")
